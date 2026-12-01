@@ -26,15 +26,12 @@ import (
 	"github.com/notaryproject/notation-core-go/signature"
 	"github.com/notaryproject/notation-core-go/signature/internal/signaturetest"
 	"github.com/notaryproject/notation-core-go/testhelper"
-	nx509 "github.com/notaryproject/notation-core-go/x509"
 	"github.com/notaryproject/tspclient-go"
 	"github.com/veraison/go-cose"
 )
 
 const (
 	payloadString = "{\"targetArtifact\":{\"mediaType\":\"application/vnd.oci.image.manifest.v1+json\",\"digest\":\"sha256:73c803930ea3ba1e54bc25c2bdc53edd0284c62ed651fe7b00369da519a3c333\",\"size\":16724,\"annotations\":{\"io.wabbit-networks.buildId\":\"123\"}}}"
-
-	rfc3161TSAurl = "http://timestamp.digicert.com"
 )
 
 var (
@@ -134,18 +131,7 @@ func TestSign(t *testing.T) {
 		if err != nil {
 			t.Fatalf("newSignRequest() failed. Error = %s", err)
 		}
-		signRequest.Timestamper, err = tspclient.NewHTTPTimestamper(nil, rfc3161TSAurl)
-		if err != nil {
-			t.Fatal(err)
-		}
-		rootCerts, err := nx509.ReadCertificateFile("../../internal/timestamp/testdata/tsaRootCert.cer")
-		if err != nil || len(rootCerts) == 0 {
-			t.Fatal("failed to read root CA certificate:", err)
-		}
-		rootCert := rootCerts[0]
-		rootCAs := x509.NewCertPool()
-		rootCAs.AddCert(rootCert)
-		signRequest.TSARootCAs = rootCAs
+		signRequest.Timestamper, signRequest.TSARootCAs = testhelper.NewTimestamper(t)
 		encoded, err := env.Sign(signRequest)
 		if err != nil || encoded == nil {
 			t.Fatalf("Sign() failed. Error = %s", err)

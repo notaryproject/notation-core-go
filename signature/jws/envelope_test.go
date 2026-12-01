@@ -33,11 +33,8 @@ import (
 	"github.com/notaryproject/notation-core-go/signature"
 	"github.com/notaryproject/notation-core-go/signature/internal/signaturetest"
 	"github.com/notaryproject/notation-core-go/testhelper"
-	nx509 "github.com/notaryproject/notation-core-go/x509"
 	"github.com/notaryproject/tspclient-go"
 )
-
-const rfc3161TSAurl = "http://timestamp.digicert.com"
 
 // remoteMockSigner is used to mock remote signer
 type remoteMockSigner struct {
@@ -337,18 +334,7 @@ func TestSignWithTimestamp(t *testing.T) {
 	signReq, err := getSignReq(signature.SigningSchemeX509, signer, nil)
 	checkNoError(t, err)
 
-	signReq.Timestamper, err = tspclient.NewHTTPTimestamper(nil, rfc3161TSAurl)
-	if err != nil {
-		t.Fatal(err)
-	}
-	rootCerts, err := nx509.ReadCertificateFile("../../internal/timestamp/testdata/tsaRootCert.cer")
-	if err != nil || len(rootCerts) == 0 {
-		t.Fatal("failed to read root CA certificate:", err)
-	}
-	rootCert := rootCerts[0]
-	rootCAs := x509.NewCertPool()
-	rootCAs.AddCert(rootCert)
-	signReq.TSARootCAs = rootCAs
+	signReq.Timestamper, signReq.TSARootCAs = testhelper.NewTimestamper(t)
 	env := envelope{}
 	encoded, err := env.Sign(signReq)
 	if err != nil || encoded == nil {
