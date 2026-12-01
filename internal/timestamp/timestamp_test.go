@@ -27,28 +27,16 @@ import (
 	"github.com/notaryproject/notation-core-go/revocation"
 	"github.com/notaryproject/notation-core-go/revocation/result"
 	"github.com/notaryproject/notation-core-go/signature"
-	nx509 "github.com/notaryproject/notation-core-go/x509"
+	"github.com/notaryproject/notation-core-go/testhelper"
 	"github.com/notaryproject/tspclient-go"
 	"github.com/notaryproject/tspclient-go/pki"
 )
 
-const rfc3161TSAurl = "http://timestamp.digicert.com"
-
 func TestTimestamp(t *testing.T) {
-	rootCerts, err := nx509.ReadCertificateFile("testdata/tsaRootCert.cer")
-	if err != nil || len(rootCerts) == 0 {
-		t.Fatal("failed to read root CA certificate:", err)
-	}
-	rootCert := rootCerts[0]
-	rootCAs := x509.NewCertPool()
-	rootCAs.AddCert(rootCert)
+	timestamper, rootCAs := testhelper.NewTimestamper(t)
 
 	// --------------- Success case ----------------------------------
 	t.Run("Timestamping success", func(t *testing.T) {
-		timestamper, err := tspclient.NewHTTPTimestamper(nil, rfc3161TSAurl)
-		if err != nil {
-			t.Fatal(err)
-		}
 		req := &signature.SignRequest{
 			Timestamper: timestamper,
 			TSARootCAs:  rootCAs,
@@ -57,7 +45,7 @@ func TestTimestamp(t *testing.T) {
 			Content:       []byte("notation"),
 			HashAlgorithm: crypto.SHA256,
 		}
-		_, err = Timestamp(req, opts)
+		_, err := Timestamp(req, opts)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -65,10 +53,6 @@ func TestTimestamp(t *testing.T) {
 
 	// ------------- Failure cases ------------------------
 	t.Run("Timestamping SHA-1", func(t *testing.T) {
-		timestamper, err := tspclient.NewHTTPTimestamper(nil, rfc3161TSAurl)
-		if err != nil {
-			t.Fatal(err)
-		}
 		req := &signature.SignRequest{
 			Timestamper: timestamper,
 			TSARootCAs:  rootCAs,
@@ -78,7 +62,7 @@ func TestTimestamp(t *testing.T) {
 			HashAlgorithm: crypto.SHA1,
 		}
 		expectedErr := "malformed timestamping request: unsupported hashing algorithm: SHA-1"
-		_, err = Timestamp(req, opts)
+		_, err := Timestamp(req, opts)
 		assertErrorEqual(expectedErr, err, t)
 	})
 
@@ -92,7 +76,7 @@ func TestTimestamp(t *testing.T) {
 			HashAlgorithm: crypto.SHA256,
 		}
 		expectedErr := "failed to timestamp"
-		_, err = Timestamp(req, opts)
+		_, err := Timestamp(req, opts)
 		if err == nil || !strings.Contains(err.Error(), expectedErr) {
 			t.Fatalf("expected error message to contain %s, but got %v", expectedErr, err)
 		}
@@ -110,7 +94,7 @@ func TestTimestamp(t *testing.T) {
 			HashAlgorithm: crypto.SHA256,
 		}
 		expectedErr := "invalid timestamping response: invalid response with status code 2: rejected"
-		_, err = Timestamp(req, opts)
+		_, err := Timestamp(req, opts)
 		assertErrorEqual(expectedErr, err, t)
 	})
 
@@ -126,15 +110,11 @@ func TestTimestamp(t *testing.T) {
 			TSARootCAs: rootCAs,
 		}
 		expectedErr := "failed to verify signed token: cms verification failure: x509: certificate signed by unknown authority"
-		_, err = Timestamp(req, opts)
+		_, err := Timestamp(req, opts)
 		assertErrorEqual(expectedErr, err, t)
 	})
 
 	t.Run("Timestamping revocation failed", func(t *testing.T) {
-		timestamper, err := tspclient.NewHTTPTimestamper(nil, rfc3161TSAurl)
-		if err != nil {
-			t.Fatal(err)
-		}
 		req := &signature.SignRequest{
 			Timestamper: timestamper,
 			TSARootCAs:  rootCAs,
@@ -147,15 +127,11 @@ func TestTimestamp(t *testing.T) {
 			HashAlgorithm: crypto.SHA256,
 		}
 		expectedErr := "failed to validate the revocation status of timestamping certificate chain with error: failed in ValidateContext"
-		_, err = Timestamp(req, opts)
+		_, err := Timestamp(req, opts)
 		assertErrorEqual(expectedErr, err, t)
 	})
 
 	t.Run("Timestamping certificate revoked", func(t *testing.T) {
-		timestamper, err := tspclient.NewHTTPTimestamper(nil, rfc3161TSAurl)
-		if err != nil {
-			t.Fatal(err)
-		}
 		req := &signature.SignRequest{
 			Timestamper: timestamper,
 			TSARootCAs:  rootCAs,
@@ -167,8 +143,8 @@ func TestTimestamp(t *testing.T) {
 			Content:       []byte("notation"),
 			HashAlgorithm: crypto.SHA256,
 		}
-		expectedErr := `timestamping certificate with subject "CN=DigiCert Timestamp 2024,O=DigiCert,C=US" is revoked`
-		_, err = Timestamp(req, opts)
+		expectedErr := `timestamping certificate with subject "CN=Notation Test TSA,O=Notary,L=Seattle,ST=WA,C=US" is revoked`
+		_, err := Timestamp(req, opts)
 		assertErrorEqual(expectedErr, err, t)
 	})
 
