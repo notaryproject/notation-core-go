@@ -15,18 +15,26 @@ name: Reusable CodeQL
 
 on:
   workflow_call:
+    inputs:
+      go-versions:
+        description: JSON array of Go versions to analyze
+        required: false
+        type: string
+        default: '["1.26.x", "1.27.x"]'
 
 jobs:
   analyze:
     name: Analyze
     runs-on: ubuntu-latest
+    env:
+      GOTOOLCHAIN: local
     permissions:
       actions: read
       contents: read
       security-events: write
     strategy:
       matrix:
-        go-version: ["1.23", "1.24"]
+        go-version: ${{ fromJSON(inputs.go-versions) }}
       fail-fast: false
     steps:
       - name: Checkout repository
@@ -36,6 +44,10 @@ jobs:
         with:
           go-version: ${{ matrix.go-version }}
           check-latest: true
+      - name: Show Go toolchain
+        run: |
+          go version
+          go env GOTOOLCHAIN GOROOT
       - name: Initialize CodeQL
         uses: github/codeql-action/init@v3
         with:
