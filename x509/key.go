@@ -32,18 +32,32 @@ func ReadPrivateKeyFile(path string) (crypto.PrivateKey, error) {
 }
 
 // ParsePrivateKeyPEM parses a PEM as a signing key.
+//
+// The first PEM block holding a supported private key is used. Other PEM
+// blocks preceding it, such as the "EC PARAMETERS" block written by
+// `openssl ecparam -genkey`, are skipped.
 func ParsePrivateKeyPEM(data []byte) (crypto.PrivateKey, error) {
-	block, _ := pem.Decode(data)
-	if block == nil {
+	var unsupportedType string
+	for {
+		var block *pem.Block
+		block, data = pem.Decode(data)
+		if block == nil {
+			break
+		}
+		switch block.Type {
+		case "PRIVATE KEY":
+			return x509.ParsePKCS8PrivateKey(block.Bytes)
+		case "EC PRIVATE KEY":
+			return x509.ParseECPrivateKey(block.Bytes)
+		case "RSA PRIVATE KEY":
+			return x509.ParsePKCS1PrivateKey(block.Bytes)
+		}
+		if unsupportedType == "" {
+			unsupportedType = block.Type
+		}
+	}
+	if unsupportedType == "" {
 		return nil, errors.New("no PEM data found")
 	}
-	switch block.Type {
-	case "PRIVATE KEY":
-		return x509.ParsePKCS8PrivateKey(block.Bytes)
-	case "EC PRIVATE KEY":
-		return x509.ParseECPrivateKey(block.Bytes)
-	case "RSA PRIVATE KEY":
-		return x509.ParsePKCS1PrivateKey(block.Bytes)
-	}
-	return nil, fmt.Errorf("unsupported PEM block type: %s", block.Type)
+	return nil, fmt.Errorf("unsupported PEM block type: %s", unsupportedType)
 }
