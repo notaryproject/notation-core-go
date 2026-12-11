@@ -151,6 +151,17 @@ func TestCheckStatusFromServer(t *testing.T) {
 	revokableIssuerTuple := testhelper.GetRSARootCertificate()
 	ctx := context.Background()
 
+	t.Run("malformed server url", func(t *testing.T) {
+		server := "://invalid-url"
+		serverResult := checkStatusFromServer(ctx, revokableCertTuple.Cert, revokableIssuerTuple.Cert, server, CertCheckStatusOptions{})
+		if serverResult.Result != result.ResultUnknown {
+			t.Errorf("Expected Result to be %s, but got %s", result.ResultUnknown, serverResult.Result)
+		}
+		if serverResult.Error == nil {
+			t.Errorf("Expected non-nil Error for malformed server URL")
+		}
+	})
+
 	t.Run("server url is not http", func(t *testing.T) {
 		server := "https://localhost.test"
 		serverResult := checkStatusFromServer(ctx, revokableCertTuple.Cert, revokableIssuerTuple.Cert, server, CertCheckStatusOptions{})
