@@ -17,6 +17,7 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
+	"crypto/rsa"
 	"crypto/x509"
 	"encoding/asn1"
 	"encoding/pem"
@@ -68,6 +69,36 @@ func TestParsePrivateKeyPEM(t *testing.T) {
 			t.Fatalf("ParsePrivateKeyPEM() error = %v", err)
 		}
 		if !want.Equal(got) {
+			t.Fatal("ParsePrivateKeyPEM() returned a different key")
+		}
+	})
+
+	t.Run("PKCS #8 key block", func(t *testing.T) {
+		der, err := x509.MarshalPKCS8PrivateKey(want)
+		if err != nil {
+			t.Fatalf("failed to marshal key: %v", err)
+		}
+		data := pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der})
+		got, err := ParsePrivateKeyPEM(append(paramsPEM, data...))
+		if err != nil {
+			t.Fatalf("ParsePrivateKeyPEM() error = %v", err)
+		}
+		if !want.Equal(got) {
+			t.Fatal("ParsePrivateKeyPEM() returned a different key")
+		}
+	})
+
+	t.Run("PKCS #1 RSA key block", func(t *testing.T) {
+		rsaKey, err := rsa.GenerateKey(rand.Reader, 2048)
+		if err != nil {
+			t.Fatalf("failed to generate key: %v", err)
+		}
+		data := pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(rsaKey)})
+		got, err := ParsePrivateKeyPEM(data)
+		if err != nil {
+			t.Fatalf("ParsePrivateKeyPEM() error = %v", err)
+		}
+		if !rsaKey.Equal(got) {
 			t.Fatal("ParsePrivateKeyPEM() returned a different key")
 		}
 	})
