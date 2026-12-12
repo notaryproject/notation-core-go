@@ -16,6 +16,7 @@ package x509
 import (
 	"crypto/x509"
 	"encoding/pem"
+	"fmt"
 	"os"
 )
 
@@ -29,7 +30,8 @@ func ReadCertificateFile(path string) ([]*x509.Certificate, error) {
 }
 
 // parseCertificates parses certificates from either PEM or DER data
-// returns an empty list if no certificates are found
+// returns an empty list if no certificates are found.
+// PEM blocks that do not hold a certificate are skipped.
 func parseCertificates(data []byte) ([]*x509.Certificate, error) {
 	var certs []*x509.Certificate
 	block, rest := pem.Decode(data)
@@ -42,13 +44,28 @@ func parseCertificates(data []byte) ([]*x509.Certificate, error) {
 		certs = append(certs, derCerts...)
 	} else {
 		// data is in PEM format
+		var unsupportedType string
 		for block != nil {
-			cert, err := x509.ParseCertificate(block.Bytes)
-			if err != nil {
-				return nil, err
+			// a certificate file may hold PEM blocks that are not
+			// certificates, such as the "EC PARAMETERS" block written by
+			// `openssl ecparam -genkey`. Skip them, the same way
+			// crypto/x509.CertPool.AppendCertsFromPEM does.
+			switch block.Type {
+			case "CERTIFICATE", "X509 CERTIFICATE":
+				cert, err := x509.ParseCertificate(block.Bytes)
+				if err != nil {
+					return nil, err
+				}
+				certs = append(certs, cert)
+			default:
+				if unsupportedType == "" {
+					unsupportedType = block.Type
+				}
 			}
-			certs = append(certs, cert)
 			block, rest = pem.Decode(rest)
+		}
+		if len(certs) == 0 {
+			return nil, fmt.Errorf("unsupported PEM block type: %s", unsupportedType)
 		}
 	}
 
