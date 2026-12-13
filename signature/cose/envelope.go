@@ -275,9 +275,9 @@ func (e *envelope) Verify() (*signature.EnvelopeContent, error) {
 		return nil, &signature.SignatureEnvelopeNotFoundError{}
 	}
 
-	certs, ok := e.base.Headers.Unprotected[cose.HeaderLabelX5Chain].([]any)
-	if !ok || len(certs) == 0 {
-		return nil, &signature.InvalidSignatureError{Msg: "certificate chain is not present"}
+	certs, err := e.certChain()
+	if err != nil {
+		return nil, err
 	}
 	certRaw, ok := certs[0].([]byte)
 	if !ok {
@@ -361,10 +361,10 @@ func (e *envelope) signerInfo() (*signature.SignerInfo, error) {
 		return nil, &signature.InvalidSignatureError{Msg: err.Error()}
 	}
 
-	// parse unprotected headers of COSE envelope
-	certs, ok := e.base.Headers.Unprotected[cose.HeaderLabelX5Chain].([]any)
-	if !ok || len(certs) == 0 {
-		return nil, &signature.InvalidSignatureError{Msg: "certificate chain is not present"}
+	// parse x5chain header of COSE envelope
+	certs, err := e.certChain()
+	if err != nil {
+		return nil, err
 	}
 	var certChain []*x509.Certificate
 	for _, c := range certs {
@@ -392,6 +392,31 @@ func (e *envelope) signerInfo() (*signature.SignerInfo, error) {
 	}
 
 	return &signerInfo, nil
+}
+
+// certChain returns the raw x5chain header of the COSE envelope.
+//
+// The x5chain header is normally carried in the unprotected header bucket,
+// but the Notary Project COSE envelope specification allows it to be presented
+// in the protected header bucket as well. A label must not appear in both
+// buckets (RFC 9052, Section 3).
+//
+// Reference: https://github.com/notaryproject/specifications/blob/main/specs/signature-envelope-cose.md#unprotected-headers
+func (e *envelope) certChain() ([]any, error) {
+	protectedCerts, inProtected := e.base.Headers.Protected[cose.HeaderLabelX5Chain]
+	unprotectedCerts, inUnprotected := e.base.Headers.Unprotected[cose.HeaderLabelX5Chain]
+	if inProtected && inUnprotected {
+		return nil, &signature.InvalidSignatureError{Msg: "x5chain header must not be present in both protected and unprotected headers"}
+	}
+	rawCerts := unprotectedCerts
+	if inProtected {
+		rawCerts = protectedCerts
+	}
+	certs, ok := rawCerts.([]any)
+	if !ok || len(certs) == 0 {
+		return nil, &signature.InvalidSignatureError{Msg: "certificate chain is not present"}
+	}
+	return certs, nil
 }
 
 // getSignatureAlgorithm picks up a recommended signing algorithm for given
@@ -606,7 +631,7 @@ func validateCritHeaders(protected cose.ProtectedHeader) ([]any, error) {
 
 	// fetch all the extended signed attributes
 	systemHeaders := []any{cose.HeaderLabelAlgorithm, cose.HeaderLabelCritical, cose.HeaderLabelContentType,
-		headerLabelExpiry, headerLabelSigningScheme, headerLabelSigningTime, headerLabelAuthenticSigningTime}
+		cose.HeaderLabelX5Chain, headerLabelExpiry, headerLabelSigningScheme, headerLabelSigningTime, headerLabelAuthenticSigningTime}
 	var extendedAttributeKeys []any
 	for label := range protected {
 		if contains(systemHeaders, label) {

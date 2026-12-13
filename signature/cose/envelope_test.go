@@ -16,6 +16,7 @@ package cose
 import (
 	"context"
 	"crypto"
+	"crypto/rand"
 	"crypto/x509"
 	"errors"
 	"fmt"
@@ -843,6 +844,76 @@ func TestSignAndParseVerify(t *testing.T) {
 
 		}
 	}
+}
+
+func TestVerifyX5ChainInProtectedHeader(t *testing.T) {
+	signProtectedX5Chain := func(t *testing.T, alsoUnprotected bool) []byte {
+		t.Helper()
+		req, err := getSignRequest()
+		if err != nil {
+			t.Fatalf("getSignRequest() failed. Error = %s", err)
+		}
+		signer, err := getSigner(req.Signer)
+		if err != nil {
+			t.Fatalf("getSigner() failed. Error = %s", err)
+		}
+		certs := signer.CertificateChain()
+		certChain := make([]any, len(certs))
+		for i, c := range certs {
+			certChain[i] = c.Raw
+		}
+
+		msg := cose.NewSign1Message()
+		msg.Headers.Protected.SetAlgorithm(signer.Algorithm())
+		if err := generateProtectedHeaders(req, msg.Headers.Protected); err != nil {
+			t.Fatalf("generateProtectedHeaders() failed. Error = %s", err)
+		}
+		msg.Headers.Protected[cose.HeaderLabelContentType] = req.Payload.ContentType
+		msg.Headers.Protected[cose.HeaderLabelX5Chain] = certChain
+		if alsoUnprotected {
+			msg.Headers.Unprotected[cose.HeaderLabelX5Chain] = certChain
+		}
+		msg.Payload = req.Payload.Content
+		if err := msg.Sign(rand.Reader, nil, signer); err != nil {
+			t.Fatalf("Sign() failed. Error = %s", err)
+		}
+		encoded, err := msg.MarshalCBOR()
+		if err != nil {
+			t.Fatalf("MarshalCBOR() failed. Error = %s", err)
+		}
+		return encoded
+	}
+
+	t.Run("x5chain only in protected header", func(t *testing.T) {
+		env, err := ParseEnvelope(signProtectedX5Chain(t, false))
+		if err != nil {
+			t.Fatalf("ParseEnvelope() failed. Error = %s", err)
+		}
+		content, err := env.Verify()
+		if err != nil {
+			t.Fatalf("Verify() failed. Error = %s", err)
+		}
+		if got := len(content.SignerInfo.CertificateChain); got != 2 {
+			t.Fatalf("expected certificate chain of length 2, got %d", got)
+		}
+		for _, attr := range content.SignerInfo.SignedAttributes.ExtendedAttributes {
+			if attr.Key == cose.HeaderLabelX5Chain {
+				t.Fatal("x5chain must not be reported as an extended attribute")
+			}
+		}
+	})
+
+	t.Run("x5chain in both protected and unprotected headers", func(t *testing.T) {
+		env, err := ParseEnvelope(signProtectedX5Chain(t, true))
+		if err != nil {
+			t.Fatalf("ParseEnvelope() failed. Error = %s", err)
+		}
+		_, err = env.Verify()
+		expected := errors.New("x5chain header must not be present in both protected and unprotected headers")
+		if !isErrEqual(expected, err) {
+			t.Fatalf("Verify() expects error: %v, but got: %v.", expected, err)
+		}
+	})
 }
 
 func TestGenerateExtendedAttributesError(t *testing.T) {
