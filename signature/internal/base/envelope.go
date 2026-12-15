@@ -118,7 +118,7 @@ func validateSignRequest(req *signature.SignRequest) error {
 	}
 
 	if err := validateSigningAndExpiryTime(req.SigningTime, req.Expiry); err != nil {
-		return err
+		return &signature.InvalidSignRequestError{Msg: err.Error()}
 	}
 
 	if req.Signer == nil {
@@ -161,7 +161,7 @@ func validateSignerInfo(info *signature.SignerInfo) error {
 
 	signingTime := info.SignedAttributes.SigningTime
 	if err := validateSigningAndExpiryTime(signingTime, info.SignedAttributes.Expiry); err != nil {
-		return err
+		return &signature.InvalidSignatureError{Msg: err.Error()}
 	}
 
 	if err := validateSigningSchema(info.SignedAttributes.SigningScheme); err != nil {
@@ -179,11 +179,11 @@ func validateSignerInfo(info *signature.SignerInfo) error {
 // range of time duration and expire time is valid.
 func validateSigningAndExpiryTime(signingTime, expireTime time.Time) error {
 	if signingTime.IsZero() {
-		return &signature.InvalidSignatureError{Msg: "signing-time not present"}
+		return errors.New("signing-time not present")
 	}
 
 	if !expireTime.IsZero() && (expireTime.Before(signingTime) || expireTime.Equal(signingTime)) {
-		return &signature.InvalidSignatureError{Msg: "expiry cannot be equal or before the signing time"}
+		return errors.New("expiry cannot be equal or before the signing time")
 	}
 	return nil
 }

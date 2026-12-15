@@ -657,6 +657,52 @@ func TestValidateSigningTime(t *testing.T) {
 	}
 }
 
+func TestSigningAndExpiryTimeErrorType(t *testing.T) {
+	t.Run("sign request returns InvalidSignRequestError", func(t *testing.T) {
+		for name, req := range map[string]*signature.SignRequest{
+			"zero signing time": {
+				Payload: validReq.Payload,
+				Expiry:  time08_03,
+			},
+			"expiry equal to signing time": {
+				Payload:     validReq.Payload,
+				SigningTime: time08_02,
+				Expiry:      time08_02,
+			},
+			"expiry before signing time": {
+				Payload:     validReq.Payload,
+				SigningTime: time08_03,
+				Expiry:      time08_02,
+			},
+		} {
+			t.Run(name, func(t *testing.T) {
+				env := &Envelope{Envelope: mockEnvelope{}}
+				_, err := env.Sign(req)
+				var signReqErr *signature.InvalidSignRequestError
+				if !errors.As(err, &signReqErr) {
+					t.Fatalf("Sign() error = %v (%T), want *signature.InvalidSignRequestError", err, err)
+				}
+			})
+		}
+	})
+
+	t.Run("signer info returns InvalidSignatureError", func(t *testing.T) {
+		info := &signature.SignerInfo{
+			Signature:          validBytes,
+			SignatureAlgorithm: signature.AlgorithmPS384,
+			SignedAttributes: signature.SignedAttributes{
+				SigningTime: time08_03,
+				Expiry:      time08_02,
+			},
+		}
+		err := validateSignerInfo(info)
+		var sigErr *signature.InvalidSignatureError
+		if !errors.As(err, &sigErr) {
+			t.Fatalf("validateSignerInfo() error = %v (%T), want *signature.InvalidSignatureError", err, err)
+		}
+	})
+}
+
 func TestValidatePayload(t *testing.T) {
 	tests := []struct {
 		name      string
