@@ -217,7 +217,12 @@ func parseCRLDistributionPoint(value []byte) ([]string, error) {
 		}
 		for !dpNameDER.Empty() {
 			if !dpNameDER.PeekASN1Tag(cbasn1.Tag(6).ContextSpecific()) {
-				break
+				var ignored cryptobyte.String
+				var tag cbasn1.Tag
+				if !dpNameDER.ReadAnyASN1(&ignored, &tag) {
+					return nil, errors.New("x509: invalid CRL distribution point")
+				}
+				continue
 			}
 			var uri cryptobyte.String
 			if !dpNameDER.ReadASN1(&uri, cbasn1.Tag(6).ContextSpecific()) {

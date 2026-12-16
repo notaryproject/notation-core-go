@@ -32,6 +32,8 @@ import (
 	"time"
 
 	"github.com/notaryproject/notation-core-go/testhelper"
+	"golang.org/x/crypto/cryptobyte"
+	cbasn1 "golang.org/x/crypto/cryptobyte/asn1"
 )
 
 func TestNewHTTPFetcher(t *testing.T) {
@@ -538,6 +540,40 @@ func TestDownload(t *testing.T) {
 			t.Fatal("expected error")
 		}
 	})
+}
+
+func TestParseCRLDistributionPoint_NonURIBeforeURI(t *testing.T) {
+	// RFC 5280 Section 4.2.1.13: DistributionPointName.fullName is GeneralNames
+	// (SEQUENCE OF GeneralName). A non-URI GeneralName (e.g. dNSName [2]) before
+	// a uniformResourceIdentifier [6] must be skipped rather than aborting parsing.
+	const wantURL = "http://crl.example.com/delta.crl"
+	var b cryptobyte.Builder
+	b.AddASN1(cbasn1.SEQUENCE, func(b *cryptobyte.Builder) { // CRLDistributionPoints
+		b.AddASN1(cbasn1.SEQUENCE, func(b *cryptobyte.Builder) { // DistributionPoint
+			b.AddASN1(cbasn1.Tag(0).Constructed().ContextSpecific(), func(b *cryptobyte.Builder) { // distributionPoint [0]
+				b.AddASN1(cbasn1.Tag(0).Constructed().ContextSpecific(), func(b *cryptobyte.Builder) { // fullName [0]
+					b.AddASN1(cbasn1.Tag(2).ContextSpecific(), func(b *cryptobyte.Builder) { // dNSName [2]
+						b.AddBytes([]byte("crl.example.com"))
+					})
+					b.AddASN1(cbasn1.Tag(6).ContextSpecific(), func(b *cryptobyte.Builder) { // uniformResourceIdentifier [6]
+						b.AddBytes([]byte(wantURL))
+					})
+				})
+			})
+		})
+	})
+	der, err := b.Bytes()
+	if err != nil {
+		t.Fatalf("failed to build ASN.1: %v", err)
+	}
+
+	urls, err := parseCRLDistributionPoint(der)
+	if err != nil {
+		t.Fatalf("parseCRLDistributionPoint returned error: %v", err)
+	}
+	if len(urls) != 1 || urls[0] != wantURL {
+		t.Fatalf("parseCRLDistributionPoint() = %v, want [%q]", urls, wantURL)
+	}
 }
 
 type errorRoundTripperMock struct{}
